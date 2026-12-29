@@ -1,0 +1,62 @@
+name: terraform
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev, prod]
+        default: dev
+      action:
+        description: What to run (apply and destroy only work from main)
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-wordpress-${{ inputs.environment || 'dev' }}
+
+env:
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: environments/${{ inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+
+      - name: Format check
+        run: terraform fmt -check -recursive ../..
+
+      # Report only; review the findings in the log
+      - name: Security scan
+        run: pipx run checkov -d ../.. --soft-fail
+
+      # AWS keys are exposed only to the steps that need them
+      - name: Init, validate, plan
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          DESTROY: ${{ inputs.action == 'destroy' && '-destroy' || '' }}
+        run: |
+          terraform init -input=false
+          terraform validate
+          terraform plan -input=false $DESTROY -out=tfplan
+
+      - name: Apply the saved plan
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action != 'plan'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: terraform apply -input=false tfplan
