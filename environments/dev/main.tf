@@ -32,4 +32,6 @@ module "web" {
   security_group_id = module.network.web_sg_id
   db_host           = module.database.address
   db_secret_arn     = module.database.secret_arn
+  domain_name       = "mahads.mifrahzia.com"
+  cert_email        = "mbaig@cinnova.com"
 }

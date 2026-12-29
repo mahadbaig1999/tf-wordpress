@@ -53,3 +53,25 @@ curl -fsSL https://wordpress.org/latest.tar.gz | tar -xz --strip-components=1 -C
 chown -R apache:apache /var/www/html
 chmod 640 /var/www/html/wp-config.php
 systemctl enable --now php-fpm httpd
+
+#Add certbot certificate to domain
+if [ -n "${domain_name}" ]; then
+  dnf install -y mod_ssl certbot python3-certbot-apache
+  cat > /etc/httpd/conf.d/site.conf <<CONF
+<VirtualHost *:80>
+  ServerName ${domain_name}
+  DocumentRoot /var/www/html
+</VirtualHost>
+CONF
+  systemctl restart httpd
+
+  # Wait up to about 10 minutes for the Elastic IP to attach
+  for i in $(seq 1 60); do
+    [ "$(curl -s https://checkip.amazonaws.com)" = "${eip}" ] && break
+    sleep 10
+  done
+
+  certbot --apache -d "${domain_name}" --redirect --non-interactive \
+    --agree-tos -m "${cert_email}" || echo "CERTBOT FAILED"
+  systemctl enable --now certbot-renew.timer
+fi

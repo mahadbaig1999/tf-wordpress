@@ -67,10 +67,13 @@ module "ec2" {
   }
 
   user_data = templatefile("${path.module}/user_data.sh", {
-    region     = var.region
-    db_host    = var.db_host
-    secret_arn = var.db_secret_arn
-    param_name = local.db_password_parameter
+    region      = var.region
+    db_host     = var.db_host
+    secret_arn  = var.db_secret_arn
+    param_name  = local.db_password_parameter
+    domain_name = var.domain_name
+    cert_email  = var.cert_email
+    eip         = aws_eip.web.public_ip
   })
   user_data_replace_on_change = true
 
@@ -81,6 +84,10 @@ module "ec2" {
 }
 
 resource "aws_eip" "web" {
-  instance = module.ec2.id
-  domain   = "vpc"
+  domain = "vpc"
+}
+
+resource "aws_eip_association" "web" {
+  instance_id   = module.ec2.id
+  allocation_id = aws_eip.web.id
 }
